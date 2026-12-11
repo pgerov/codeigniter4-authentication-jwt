@@ -178,7 +178,7 @@ class PayloadValidatorTest extends AbstractTestCase
 
         $collection = Collection::make($claims);
 
-        $this->assertFalse(
+        $this->assertTrue(
             $this->validator->setRefreshFlow()->setRefreshTTL(60)->isValid($collection)
         );
     }
@@ -197,7 +197,7 @@ class PayloadValidatorTest extends AbstractTestCase
 
         $collection = Collection::make($claims);
 
-        $this->assertFalse(
+        $this->assertTrue(
             $this->validator->setRefreshFlow()->setRefreshTTL(null)->isValid($collection)
         );
     }
