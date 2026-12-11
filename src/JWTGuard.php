@@ -71,9 +71,13 @@ class JWTGuard implements AuthenticationInterface
             $this->jwt->setRequest($this->request)->getToken() &&
             ($payload = $this->jwt->check(true))
         ) {
-            $this->user = $this->provider->findById($payload['sub']);
+            $user = $this->provider->findById($payload['sub']);
 
-            Events::trigger('fireLoginEvent', $this->user, true);
+            if ($user !== null && $this->jwt->checkSubjectModel($user, $payload)) {
+                $this->user = $user;
+
+                Events::trigger('fireLoginEvent', $this->user, true);
+            }
         }
 
         return $this->user;

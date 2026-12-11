@@ -58,24 +58,23 @@ class JWTGuardTest extends AbstractTestCase
     /** @test */
     public function it_should_get_the_authenticated_user_if_a_valid_token_is_provided()
     {
+        $user = (object) ['id' => 1];
+
         $payload = Mockery::mock(Payload::class);
         $payload->shouldReceive('offsetGet')->once()->with('sub')->andReturn(1);
 
         $this->jwt->shouldReceive('setRequest')->andReturn($this->jwt);
         $this->jwt->shouldReceive('getToken')->once()->andReturn('foo.bar.baz');
         $this->jwt->shouldReceive('check')->once()->with(true)->andReturn($payload);
-        // $this->jwt->shouldReceive('checkSubjectModel')
-        //           ->once()
-        //           ->with(LaravelUserStub::class)
-        //           ->andReturn(true);
+        $this->jwt->shouldReceive('checkSubjectModel')
+                  ->once()
+                  ->with($user, $payload)
+                  ->andReturn(true);
 
-        // $this->provider->shouldReceive('getModel')
-        //                ->once()
-        //                ->andReturn(LaravelUserStub::class);
         $this->provider->shouldReceive('findById')
                        ->once()
                        ->with(1)
-                       ->andReturn((object) ['id' => 1]);
+                       ->andReturn($user);
 
         $this->assertSame(1, $this->guard->user()->id);
 
@@ -90,30 +89,94 @@ class JWTGuardTest extends AbstractTestCase
     /** @test */
     public function it_should_get_the_authenticated_user_if_a_valid_token_is_provided_and_not_throw_an_exception()
     {
+        $user = (object) ['id' => 1];
+
         $payload = Mockery::mock(Payload::class);
         $payload->shouldReceive('offsetGet')->once()->with('sub')->andReturn(1);
 
         $this->jwt->shouldReceive('setRequest')->andReturn($this->jwt);
         $this->jwt->shouldReceive('getToken')->once()->andReturn('foo.bar.baz');
         $this->jwt->shouldReceive('check')->once()->with(true)->andReturn($payload);
-        // $this->jwt->shouldReceive('checkSubjectModel')
-        //           ->once()
-        //           ->with(LaravelUserStub::class)
-        //           ->andReturn(true);
+        $this->jwt->shouldReceive('checkSubjectModel')
+                  ->once()
+                  ->with($user, $payload)
+                  ->andReturn(true);
 
-        // $this->provider->shouldReceive('getModel')
-        //                ->once()
-        //                ->andReturn(LaravelUserStub::class);
         $this->provider->shouldReceive('findById')
              ->once()
              ->with(1)
-             ->andReturn((object) ['id' => 1]);
+             ->andReturn($user);
 
         $this->assertSame(1, $this->guard->userOrFail()->id);
 
         // check that the user is stored on the object next time round
         $this->assertSame(1, $this->guard->userOrFail()->id);
         $this->assertTrue($this->guard->check());
+    }
+
+    /** @test */
+    public function it_should_return_null_if_the_token_subject_model_does_not_match()
+    {
+        $user = (object) ['id' => 1];
+
+        $payload = Mockery::mock(Payload::class);
+        $payload->shouldReceive('offsetGet')->once()->with('sub')->andReturn(1);
+
+        $this->jwt->shouldReceive('setRequest')->andReturn($this->jwt);
+        $this->jwt->shouldReceive('getToken')->once()->andReturn('foo.bar.baz');
+        $this->jwt->shouldReceive('check')->once()->with(true)->andReturn($payload);
+        $this->jwt->shouldReceive('checkSubjectModel')
+                  ->once()
+                  ->with($user, $payload)
+                  ->andReturn(false);
+
+        $this->provider->shouldReceive('findById')
+                       ->once()
+                       ->with(1)
+                       ->andReturn($user);
+
+        $this->assertNull($this->guard->user());
+    }
+
+    /** @test */
+    public function it_should_return_null_if_the_token_subject_does_not_exist()
+    {
+        $payload = Mockery::mock(Payload::class);
+        $payload->shouldReceive('offsetGet')->once()->with('sub')->andReturn(1);
+
+        $this->jwt->shouldReceive('setRequest')->andReturn($this->jwt);
+        $this->jwt->shouldReceive('getToken')->once()->andReturn('foo.bar.baz');
+        $this->jwt->shouldReceive('check')->once()->with(true)->andReturn($payload);
+        $this->jwt->shouldReceive('checkSubjectModel')->never();
+
+        $this->provider->shouldReceive('findById')
+                       ->once()
+                       ->with(1)
+                       ->andReturn(null);
+
+        $this->assertNull($this->guard->user());
+    }
+
+    /** @test */
+    public function it_should_return_null_if_the_provider_returns_a_user_that_fails_the_subject_model_check()
+    {
+        $payload = Mockery::mock(Payload::class);
+        $payload->shouldReceive('offsetGet')->once()->with('sub')->andReturn(1);
+
+        $this->jwt->shouldReceive('setRequest')->andReturn($this->jwt);
+        $this->jwt->shouldReceive('getToken')->once()->andReturn('foo.bar.baz');
+        $this->jwt->shouldReceive('check')->once()->with(true)->andReturn($payload);
+        $this->jwt->shouldReceive('checkSubjectModel')
+                  ->once()
+                  ->with(['id' => 1], $payload)
+                  ->andReturn(false);
+
+        $this->provider->shouldReceive('findById')
+                       ->once()
+                       ->with(1)
+                       ->andReturn(['id' => 1]);
+
+        $this->assertNull($this->guard->user());
     }
 
     /** @test */

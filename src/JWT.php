@@ -27,7 +27,9 @@ use Fluent\JWTAuth\Token;
 use function array_merge;
 use function call_user_func_array;
 use function get_class;
+use function hash_equals;
 use function is_object;
+use function is_string;
 use function method_exists;
 use function sha1;
 
@@ -99,13 +101,27 @@ class JWT
     /**
      * Refresh an expired token.
      *
+     * When the subject is locked, a token without a `prv` claim (e.g. one issued
+     * or refreshed by an older version) cannot be refreshed: the new token would
+     * be rejected anyway, so the user has to log in again.
+     *
      * @param  bool  $forceForever
      * @param  bool  $resetClaims
+     * @throws JWTException
      * @return string
      */
     public function refresh($forceForever = false, $resetClaims = false)
     {
         $this->requireToken();
+
+        if ($this->lockSubject && ! isset($this->customClaims['prv'])) {
+            // Decode in the refresh flow, so an expired (but still refreshable) token is accepted.
+            $payload = $this->manager->setRefreshFlow()->decode($this->token);
+
+            if ($payload->get('prv') === null) {
+                throw new JWTException('The token is not locked to a subject model and cannot be refreshed');
+            }
+        }
 
         return $this->manager->customClaims($this->getCustomClaims())
             ->refresh($this->token, $forceForever, $resetClaims)
@@ -275,16 +291,28 @@ class JWT
     /**
      * Check if the subject model matches the one saved in the token.
      *
+     * When the subject is locked, the token must carry a `prv` claim issued
+     * for the given model; a token without one is rejected.
+     *
      * @param  string|object  $model
+     * @param  Payload|null  $payload An already-decoded payload of the current token; decoded again when omitted
      * @return bool
      */
-    public function checkSubjectModel($model)
+    public function checkSubjectModel($model, ?Payload $payload = null)
     {
-        if (($prv = $this->payload()->get('prv')) === null) {
+        if (! $this->lockSubject) {
             return true;
         }
 
-        return $this->hashSubjectModel($model) === $prv;
+        // Only an object or a class name can be matched against the token's `prv`;
+        // anything else (e.g. an array row from a model with returnType 'array') fails.
+        if (! is_object($model) && ! is_string($model)) {
+            return false;
+        }
+
+        $prv = ($payload ?? $this->payload())->get('prv');
+
+        return is_string($prv) && hash_equals($this->hashSubjectModel($model), $prv);
     }
 
     /**

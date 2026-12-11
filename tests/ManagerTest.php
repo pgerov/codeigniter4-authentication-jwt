@@ -14,6 +14,7 @@ namespace Fluent\JWTAuth\Test;
 use Mockery;
 use Fluent\JWTAuth\Blacklist;
 use Fluent\JWTAuth\Claims\Collection;
+use Fluent\JWTAuth\Claims\Custom;
 use Fluent\JWTAuth\Claims\Expiration;
 use Fluent\JWTAuth\Claims\IssuedAt;
 use Fluent\JWTAuth\Claims\Issuer;
@@ -186,6 +187,79 @@ class ManagerTest extends AbstractTestCase
         // $this->assertArrayHasKey('ref', $payload);
         $this->assertInstanceOf(Token::class, $token);
         $this->assertEquals('baz.bar.foo', $token);
+    }
+
+    /** @test */
+    public function it_should_keep_the_prv_claim_when_refreshing_a_token()
+    {
+        $claims = [
+            new Subject(1),
+            new Issuer('http://example.com'),
+            new Expiration($this->testNowTimestamp - 3600),
+            new NotBefore($this->testNowTimestamp),
+            new IssuedAt($this->testNowTimestamp),
+            new JwtId('foo'),
+            new Custom('prv', 'foo-hash'),
+        ];
+        $collection = Collection::make($claims);
+
+        $this->validator->shouldReceive('setRefreshFlow->check')->andReturn($collection);
+        $payload = new Payload($collection, $this->validator);
+        $token = new Token('foo.bar.baz');
+
+        $this->jwt->shouldReceive('decode')->twice()->with('foo.bar.baz')->andReturn($payload->toArray());
+        $this->jwt->shouldReceive('encode')->with($payload->toArray())->andReturn('baz.bar.foo');
+
+        $this->factory->shouldReceive('setRefreshFlow')->andReturn($this->factory);
+        $this->factory->shouldReceive('customClaims')->with($payload->toArray())->andReturn($this->factory);
+        $this->factory->shouldReceive('customClaims')
+                      ->once()
+                      ->with(Mockery::on(function ($claims) {
+                          return ($claims['prv'] ?? null) === 'foo-hash' && $claims['sub'] === 1;
+                      }))
+                      ->andReturn($this->factory);
+        $this->factory->shouldReceive('make')->andReturn($payload);
+
+        $this->blacklist->shouldReceive('has')->with($payload)->andReturn(false);
+        $this->blacklist->shouldReceive('add')->once()->with($payload);
+
+        $this->assertEquals('baz.bar.foo', $this->manager->refresh($token));
+    }
+
+    /** @test */
+    public function it_should_not_add_a_prv_claim_when_refreshing_a_token_without_one()
+    {
+        $claims = [
+            new Subject(1),
+            new Issuer('http://example.com'),
+            new Expiration($this->testNowTimestamp - 3600),
+            new NotBefore($this->testNowTimestamp),
+            new IssuedAt($this->testNowTimestamp),
+            new JwtId('foo'),
+        ];
+        $collection = Collection::make($claims);
+
+        $this->validator->shouldReceive('setRefreshFlow->check')->andReturn($collection);
+        $payload = new Payload($collection, $this->validator);
+        $token = new Token('foo.bar.baz');
+
+        $this->jwt->shouldReceive('decode')->twice()->with('foo.bar.baz')->andReturn($payload->toArray());
+        $this->jwt->shouldReceive('encode')->with($payload->toArray())->andReturn('baz.bar.foo');
+
+        $this->factory->shouldReceive('setRefreshFlow')->andReturn($this->factory);
+        $this->factory->shouldReceive('customClaims')->with($payload->toArray())->andReturn($this->factory);
+        $this->factory->shouldReceive('customClaims')
+                      ->once()
+                      ->with(Mockery::on(function ($claims) {
+                          return ! array_key_exists('prv', $claims) && $claims['sub'] === 1;
+                      }))
+                      ->andReturn($this->factory);
+        $this->factory->shouldReceive('make')->andReturn($payload);
+
+        $this->blacklist->shouldReceive('has')->with($payload)->andReturn(false);
+        $this->blacklist->shouldReceive('add')->once()->with($payload);
+
+        $this->assertEquals('baz.bar.foo', $this->manager->refresh($token));
     }
 
     /** @test */

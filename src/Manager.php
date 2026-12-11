@@ -161,9 +161,10 @@ class Manager
      */
     protected function buildRefreshClaims(Payload $payload)
     {
-        // Get the claims to be persisted from the payload
+        // Get the claims to be persisted from the payload. The `prv` claim always
+        // carries over, so a refreshed token stays locked to the same subject model.
         $persistentClaims = collect($payload->toArray())
-            ->only($this->persistentClaims)
+            ->only(array_merge($this->persistentClaims, ['prv']))
             ->toArray();
 
         // persist the relevant claims
